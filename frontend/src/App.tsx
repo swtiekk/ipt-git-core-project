@@ -7,8 +7,44 @@ import {
   getBorrows, createBorrow, updateBorrow, deleteBorrow,
 } from "./api";
 
-// ── Empty state quotes per section ───────────────────────────────────────────
-const EMPTY_QUOTES = {
+// ── Types ─────────────────────────────────────────────────────────────────────
+interface Field {
+  key: string;
+  label: string;
+  required?: boolean;
+  type?: string;
+  placeholder?: string;
+}
+
+interface DisplayField {
+  key: string;
+  label: string;
+}
+
+interface CrudSectionProps {
+  title: string;
+  fields: Field[];
+  fetchAll: () => Promise<{ data: Record<string, unknown>[] }>;
+  onCreate: (data: Record<string, unknown>) => Promise<unknown>;
+  onUpdate: (id: unknown, data: Record<string, unknown>) => Promise<unknown>;
+  onDelete: (id: unknown) => Promise<unknown>;
+  idField: string;
+  displayFields: DisplayField[];
+  onCountChange?: (n: number) => void;
+}
+
+interface DashboardProps {
+  counts: Record<string, number>;
+  onNavigate: (section: string) => void;
+}
+
+interface FlashMsg {
+  ok: boolean;
+  text: string;
+}
+
+// ── Empty state quotes ────────────────────────────────────────────────────────
+const EMPTY_QUOTES: Record<string, string> = {
   Libraries: "Every library is a quiet universe, waiting to be explored.",
   Authors:   "Behind every great book is a voice worth remembering.",
   Books:     "A room without books is like a body without a soul.",
@@ -17,13 +53,16 @@ const EMPTY_QUOTES = {
 };
 
 // ── CRUD Section ──────────────────────────────────────────────────────────────
-function CrudSection({ title, fields, fetchAll, onCreate, onUpdate, onDelete, idField, displayFields, onCountChange }) {
-  const [items, setItems]           = useState([]);
-  const [form, setForm]             = useState({});
-  const [editingId, setEditingId]   = useState(null);
+function CrudSection({
+  title, fields, fetchAll, onCreate, onUpdate,
+  onDelete, idField, displayFields, onCountChange,
+}: CrudSectionProps) {
+  const [items, setItems]           = useState<Record<string, unknown>[]>([]);
+  const [form, setForm]             = useState<Record<string, unknown>>({});
+ const [editingId, setEditingId] = useState<number | null>(null);
   const [loading, setLoading]       = useState(false);
   const [fetching, setFetching]     = useState(true);
-  const [msg, setMsg]               = useState(null);
+  const [msg, setMsg]               = useState<FlashMsg | null>(null);
 
   const load = useCallback(async () => {
     setFetching(true);
@@ -39,12 +78,12 @@ function CrudSection({ title, fields, fetchAll, onCreate, onUpdate, onDelete, id
 
   useEffect(() => { load(); }, [load]);
 
-  const flash = (ok, text) => {
+  const flash = (ok: boolean, text: string) => {
     setMsg({ ok, text });
     setTimeout(() => setMsg(null), 3000);
   };
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     try {
@@ -59,23 +98,22 @@ function CrudSection({ title, fields, fetchAll, onCreate, onUpdate, onDelete, id
     setLoading(false);
   };
 
-  const handleEdit = (item) => {
-    setEditingId(item[idField]);
-    const f = {};
+  const handleEdit = (item: Record<string, unknown>) => {
+    setEditingId(item[idField] as number);
+    const f: Record<string, unknown> = {};
     fields.forEach(field => { f[field.key] = item[field.key] ?? ""; });
     setForm(f);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const handleDelete = async (id) => {
+  const handleDelete = async (id: unknown) => {
     if (!window.confirm("Delete this record?")) return;
     try { await onDelete(id); flash(true, "Record deleted."); load(); }
     catch { flash(false, "Could not delete this record."); }
   };
 
   return (
-    <div className="animate-fadeIn">
-
+    <div>
       {/* Section heading */}
       <div className="flex items-baseline gap-4 mb-7 pb-4 border-b border-[#d9c9b0]">
         <h2 className="font-garamond text-3xl font-medium text-[#2a1a0e] tracking-tight">{title}</h2>
@@ -84,7 +122,7 @@ function CrudSection({ title, fields, fetchAll, onCreate, onUpdate, onDelete, id
         </span>
       </div>
 
-      {/* Flash message */}
+      {/* Flash */}
       {msg && (
         <div className={`flex items-center gap-2 px-4 py-2.5 mb-5 rounded text-sm border ${
           msg.ok
@@ -96,18 +134,15 @@ function CrudSection({ title, fields, fetchAll, onCreate, onUpdate, onDelete, id
         </div>
       )}
 
-      {/* Form card */}
+      {/* Form */}
       <div className="bg-[#fdf8f0] border border-[#d9c9b0] rounded-md px-7 py-6 mb-2 shadow-sm">
-        {/* Form mode label */}
         <div className="flex items-center gap-2.5 mb-5">
           <div className="w-5 h-px bg-[#6b3a2a]" />
           <span className="text-[10px] font-medium uppercase tracking-[0.12em] text-[#8b5a3a]">
-            {editingId ? `Editing — ID ${editingId}` : `New ${title.slice(0, -1)}`}
+            {editingId ? `Editing — ID ${String(editingId)}` : `New ${title.slice(0, -1)}`}
           </span>
         </div>
-
         <form onSubmit={handleSubmit}>
-          {/* Fields grid */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-5">
             {fields.map(field => (
               <div key={field.key}>
@@ -118,7 +153,7 @@ function CrudSection({ title, fields, fetchAll, onCreate, onUpdate, onDelete, id
                 <input
                   type={field.type || "text"}
                   placeholder={field.placeholder || ""}
-                  value={form[field.key] || ""}
+                  value={String(form[field.key] ?? "")}
                   onChange={e => setForm({ ...form, [field.key]: e.target.value })}
                   required={field.required}
                   className="w-full bg-[#fffaf2] border border-[#d9c9b0] border-l-2 border-l-transparent focus:border-l-[#6b3a2a] rounded-sm px-3 py-2 text-sm font-light text-[#2a1a0e] placeholder-[#c4aa8a] outline-none transition-colors focus:bg-white focus:border-[#c4aa8a]"
@@ -126,8 +161,6 @@ function CrudSection({ title, fields, fetchAll, onCreate, onUpdate, onDelete, id
               </div>
             ))}
           </div>
-
-          {/* Actions */}
           <div className="flex gap-2.5">
             <button
               type="submit"
@@ -149,27 +182,23 @@ function CrudSection({ title, fields, fetchAll, onCreate, onUpdate, onDelete, id
         </form>
       </div>
 
-      {/* Ornament divider */}
+      {/* Ornament */}
       <div className="flex items-center gap-3 my-5 text-[#c4aa8a]">
         <div className="flex-1 h-px bg-[#e8ddd0]" />
         <span className="font-garamond text-base">&#8767;</span>
         <div className="flex-1 h-px bg-[#e8ddd0]" />
       </div>
 
-      {/* Table card */}
+      {/* Table */}
       <div className="bg-[#fdf8f0] border border-[#d9c9b0] rounded-md overflow-hidden shadow-sm">
         {fetching ? (
-          <div className="py-16 text-center font-garamond italic text-[#c4aa8a] text-lg">
-            Loading...
-          </div>
+          <div className="py-16 text-center font-garamond italic text-[#c4aa8a] text-lg">Loading...</div>
         ) : items.length === 0 ? (
           <div className="py-16 px-6 text-center">
             <p className="font-garamond italic text-[#c4aa8a] text-lg leading-relaxed max-w-xs mx-auto">
               {EMPTY_QUOTES[title]}
             </p>
-            <p className="text-xs text-[#c4aa8a] tracking-wide mt-4">
-              No entries yet — add one above.
-            </p>
+            <p className="text-xs text-[#c4aa8a] tracking-wide mt-4">No entries yet — add one above.</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -191,7 +220,7 @@ function CrudSection({ title, fields, fetchAll, onCreate, onUpdate, onDelete, id
               </thead>
               <tbody>
                 {items.map((item, idx) => (
-                  <tr key={item[idField]}
+                  <tr key={String(item[idField])}
                     className={`border-b border-[#ede3d2]/50 last:border-0 transition-colors hover:bg-[#ede3d2]/30 ${
                       idx % 2 === 1 ? "bg-[#f9f2e4]/40" : ""
                     }`}>
@@ -199,7 +228,7 @@ function CrudSection({ title, fields, fetchAll, onCreate, onUpdate, onDelete, id
                     {displayFields.map(f => (
                       <td key={f.key} className="px-4 py-3 font-light text-[#2a1a0e]">
                         {item[f.key] != null
-                          ? item[f.key]
+                          ? String(item[f.key])
                           : <span className="text-[#c4aa8a] italic text-xs">—</span>}
                       </td>
                     ))}
@@ -208,15 +237,11 @@ function CrudSection({ title, fields, fetchAll, onCreate, onUpdate, onDelete, id
                         <button
                           onClick={() => handleEdit(item)}
                           className="text-xs px-3 py-1 border border-[#d9c9b0] rounded-sm text-[#9a7a5a] hover:border-[#6b3a2a] hover:text-[#6b3a2a] transition-colors"
-                        >
-                          Edit
-                        </button>
+                        >Edit</button>
                         <button
                           onClick={() => handleDelete(item[idField])}
                           className="text-xs px-3 py-1 border border-[#e8ddd0] rounded-sm text-[#c4aa8a] hover:border-red-300 hover:text-red-600 transition-colors"
-                        >
-                          Delete
-                        </button>
+                        >Delete</button>
                       </div>
                     </td>
                   </tr>
@@ -231,15 +256,14 @@ function CrudSection({ title, fields, fetchAll, onCreate, onUpdate, onDelete, id
 }
 
 // ── Dashboard ─────────────────────────────────────────────────────────────────
-function Dashboard({ counts, onNavigate }) {
+function Dashboard({ counts, onNavigate }: DashboardProps) {
   const today = new Date().toLocaleDateString("en-US", {
     weekday: "long", year: "numeric", month: "long", day: "numeric",
   });
   const sections = ["Libraries", "Authors", "Books", "Members", "Borrows"];
 
   return (
-    <div className="animate-fadeIn">
-      {/* Greeting */}
+    <div>
       <div className="mb-8">
         <h1 className="font-garamond text-4xl font-medium text-[#2a1a0e] leading-tight tracking-tight">
           Good day,<br />welcome back.
@@ -247,14 +271,12 @@ function Dashboard({ counts, onNavigate }) {
         <p className="text-xs text-[#c4aa8a] tracking-widest mt-2 uppercase">{today}</p>
       </div>
 
-      {/* Ornament */}
       <div className="flex items-center gap-3 my-7 text-[#c4aa8a]">
         <div className="flex-1 h-px bg-[#d9c9b0]" />
         <span className="font-garamond text-base">&#10022;</span>
         <div className="flex-1 h-px bg-[#d9c9b0]" />
       </div>
 
-      {/* Stat cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 mb-10">
         {sections.map(s => (
           <button
@@ -262,7 +284,6 @@ function Dashboard({ counts, onNavigate }) {
             onClick={() => onNavigate(s)}
             className="bg-[#fdf8f0] border border-[#d9c9b0] rounded-md px-5 py-5 text-left group hover:border-[#6b3a2a] hover:shadow-md transition-all relative overflow-hidden"
           >
-            {/* bottom accent bar */}
             <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#6b3a2a] scale-x-0 group-hover:scale-x-100 transition-transform origin-left" />
             <div className="font-garamond text-4xl font-normal text-[#6b3a2a] leading-none mb-2">
               {counts[s] ?? "0"}
@@ -272,7 +293,6 @@ function Dashboard({ counts, onNavigate }) {
         ))}
       </div>
 
-      {/* Quote */}
       <div className="bg-[#fdf8f0] border border-[#d9c9b0] border-l-[3px] border-l-[#6b3a2a] rounded-r-md px-7 py-6">
         <p className="font-garamond italic text-xl text-[#5a3a20] leading-relaxed">
           "A library is not a luxury but one of the necessities of life."
@@ -285,17 +305,43 @@ function Dashboard({ counts, onNavigate }) {
   );
 }
 
-// ── Nav config ────────────────────────────────────────────────────────────────
+// ── Nav ───────────────────────────────────────────────────────────────────────
 const NAV = ["Dashboard", "Libraries", "Authors", "Books", "Members", "Borrows"];
 
 // ── App ───────────────────────────────────────────────────────────────────────
 export default function App() {
   const [active, setActive] = useState("Dashboard");
-  const [counts, setCounts] = useState({});
+  const [counts, setCounts] = useState<Record<string, number>>({});
 
-  const updateCount = (section, n) => setCounts(c => ({ ...c, [section]: n }));
+  const updateCount = (section: string, n: number) =>
+    setCounts(c => ({ ...c, [section]: n }));
 
-  const sectionProps = {
+  // ── Fetch all counts on first load so dashboard shows correct numbers ──────
+  useEffect(() => {
+    const fetchAllCounts = async () => {
+      try {
+        const [libs, authors, books, members, borrows] = await Promise.all([
+          getLibraries(),
+          getAuthors(),
+          getBooks(),
+          getMembers(),
+          getBorrows(),
+        ]);
+        setCounts({
+          Libraries: libs.data.length,
+          Authors:   authors.data.length,
+          Books:     books.data.length,
+          Members:   members.data.length,
+          Borrows:   borrows.data.length,
+        });
+      } catch {
+        // silently fail — counts will update when sections are visited
+      }
+    };
+    fetchAllCounts();
+  }, []);
+
+  const sectionProps: Record<string, CrudSectionProps> = {
     Libraries: {
       title: "Libraries", idField: "library_id",
       fields: [{ key: "library_name", label: "Library Name", required: true, placeholder: "e.g. Central City Library" }],
@@ -349,10 +395,8 @@ export default function App() {
   return (
     <div className="flex min-h-screen bg-[#f4ede0]">
 
-      {/* ── Sidebar ── */}
+      {/* Sidebar */}
       <aside className="w-52 flex-shrink-0 bg-[#fdf8f0] border-r border-[#d9c9b0] flex flex-col sticky top-0 h-screen overflow-y-auto">
-
-        {/* Brand */}
         <div className="px-6 pt-8 pb-6 border-b border-[#e8ddd0]">
           <div className="font-garamond text-[17px] font-medium text-[#2a1a0e] leading-snug">
             Library<br />Management
@@ -360,7 +404,6 @@ export default function App() {
           <div className="text-[10px] uppercase tracking-[0.12em] text-[#c4aa8a] mt-1.5">System</div>
         </div>
 
-        {/* Nav links */}
         <nav className="flex-1 py-4">
           <div className="text-[10px] font-medium uppercase tracking-[0.14em] text-[#c4aa8a] px-6 mb-2 mt-2">
             Navigation
@@ -375,7 +418,6 @@ export default function App() {
                   : "text-[#9a7a5a] font-light hover:text-[#2a1a0e] hover:bg-[#d9c9b0]/20"
                 }`}
             >
-              {/* Active indicator */}
               {active === item && (
                 <span className="absolute left-0 top-0 bottom-0 w-0.5 bg-[#6b3a2a] rounded-r" />
               )}
@@ -387,23 +429,19 @@ export default function App() {
           ))}
         </nav>
 
-        {/* Sidebar footer */}
         <div className="px-6 py-4 border-t border-[#e8ddd0] font-garamond italic text-[11px] text-[#c4aa8a] leading-relaxed">
           Django REST Framework<br />& React
         </div>
       </aside>
 
-      {/* ── Main area ── */}
+      {/* Main */}
       <div className="flex-1 min-w-0 flex flex-col">
-
-        {/* Topbar breadcrumb */}
         <div className="sticky top-0 z-10 bg-[#f4ede0]/90 backdrop-blur border-b border-[#e8ddd0] px-10 py-3.5 flex items-center gap-2 text-xs text-[#c4aa8a] tracking-wide">
           <span>Library</span>
           <span className="text-[#d9c9b0]">/</span>
           <span className="text-[#5a3a20]">{active}</span>
         </div>
 
-        {/* Page content */}
         <main className="flex-1 px-10 pt-11 pb-20">
           {active === "Dashboard" && (
             <Dashboard counts={counts} onNavigate={setActive} />
